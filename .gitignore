@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+**/target/
+**/build/
+**/node_modules/
+**/dist/
+**/.metadata/
+*.log
