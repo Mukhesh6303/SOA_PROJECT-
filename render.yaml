@@ -1,0 +1,184 @@
+# ==============================================================================
+# Precision Auto - Render Blueprint Specification (render.yaml)
+# Docs: https://render.com/docs/blueprint-spec
+# ==============================================================================
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. PostgreSQL Database (Private Service with Persistent Disk)
+  # ----------------------------------------------------------------------------
+  - type: pserv
+    name: precision-postgres
+    runtime: docker
+    dockerfilePath: ./docker/postgres/Dockerfile
+    dockerContext: ./docker/postgres
+    plan: starter
+    region: oregon
+    disk:
+      name: postgres-data
+      mountPath: /var/lib/postgresql/data
+      sizeGB: 10
+    envVars:
+      - key: POSTGRES_USER
+        value: postgres
+      - key: POSTGRES_PASSWORD
+        generateValue: true
+      - key: POSTGRES_DB
+        value: postgres
+
+  # ----------------------------------------------------------------------------
+  # 2. Netflix Eureka Service Discovery (Private Service)
+  # ----------------------------------------------------------------------------
+  - type: pserv
+    name: precision-eureka-server
+    runtime: docker
+    dockerfilePath: ./Backend/Backend/Eureka-Server/Dockerfile
+    dockerContext: ./Backend/Backend/Eureka-Server
+    plan: starter
+    region: oregon
+
+  # ----------------------------------------------------------------------------
+  # 3. Authentication Microservice (Private Service)
+  # ----------------------------------------------------------------------------
+  - type: pserv
+    name: precision-auth-service
+    runtime: docker
+    dockerfilePath: ./Backend/Backend/auth-service/Dockerfile
+    dockerContext: ./Backend/Backend/auth-service
+    plan: starter
+    region: oregon
+    envVars:
+      - key: SPRING_DATASOURCE_URL
+        value: jdbc:postgresql://precision-postgres:5432/precisionauto_auth
+      - key: SPRING_DATASOURCE_USERNAME
+        fromService:
+          type: pserv
+          name: precision-postgres
+          envVarKey: POSTGRES_USER
+      - key: SPRING_DATASOURCE_PASSWORD
+        fromService:
+          type: pserv
+          name: precision-postgres
+          envVarKey: POSTGRES_PASSWORD
+      - key: EUREKA_CLIENT_SERVICEURL_DEFAULTZONE
+        value: http://precision-eureka-server:8761/eureka/
+      - key: JWT_SECRET
+        value: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+      - key: ADMIN_EMAIL
+        value: admin@precisionauto.com
+      - key: ADMIN_PASSWORD
+        value: Admin@PrecisionAuto2026!
+      - key: ADMIN_NAME
+        value: System Administrator
+
+  # ----------------------------------------------------------------------------
+  # 4. Booking Microservice (Private Service)
+  # ----------------------------------------------------------------------------
+  - type: pserv
+    name: precision-book-service
+    runtime: docker
+    dockerfilePath: ./Backend/Backend/book-service/Dockerfile
+    dockerContext: ./Backend/Backend/book-service
+    plan: starter
+    region: oregon
+    envVars:
+      - key: SPRING_DATASOURCE_URL
+        value: jdbc:postgresql://precision-postgres:5432/precisionauto_booking
+      - key: SPRING_DATASOURCE_USERNAME
+        fromService:
+          type: pserv
+          name: precision-postgres
+          envVarKey: POSTGRES_USER
+      - key: SPRING_DATASOURCE_PASSWORD
+        fromService:
+          type: pserv
+          name: precision-postgres
+          envVarKey: POSTGRES_PASSWORD
+      - key: EUREKA_CLIENT_SERVICEURL_DEFAULTZONE
+        value: http://precision-eureka-server:8761/eureka/
+      - key: RECORD_SERVICE_URL
+        value: http://precision-record-service:2006/records
+
+  # ----------------------------------------------------------------------------
+  # 5. Record Microservice (Private Service)
+  # ----------------------------------------------------------------------------
+  - type: pserv
+    name: precision-record-service
+    runtime: docker
+    dockerfilePath: ./Backend/Backend/record-service/Dockerfile
+    dockerContext: ./Backend/Backend/record-service
+    plan: starter
+    region: oregon
+    envVars:
+      - key: SPRING_DATASOURCE_URL
+        value: jdbc:postgresql://precision-postgres:5432/precisionauto_records
+      - key: SPRING_DATASOURCE_USERNAME
+        fromService:
+          type: pserv
+          name: precision-postgres
+          envVarKey: POSTGRES_USER
+      - key: SPRING_DATASOURCE_PASSWORD
+        fromService:
+          type: pserv
+          name: precision-postgres
+          envVarKey: POSTGRES_PASSWORD
+      - key: EUREKA_CLIENT_SERVICEURL_DEFAULTZONE
+        value: http://precision-eureka-server:8761/eureka/
+      - key: BOOK_SERVICE_URL
+        value: http://precision-book-service:2005/bookings
+
+  # ----------------------------------------------------------------------------
+  # 6. Billing Microservice (Private Service)
+  # ----------------------------------------------------------------------------
+  - type: pserv
+    name: precision-bill-service
+    runtime: docker
+    dockerfilePath: ./Backend/Backend/bill-service/Dockerfile
+    dockerContext: ./Backend/Backend/bill-service
+    plan: starter
+    region: oregon
+    envVars:
+      - key: SPRING_DATASOURCE_URL
+        value: jdbc:postgresql://precision-postgres:5432/precisionauto_billing
+      - key: SPRING_DATASOURCE_USERNAME
+        fromService:
+          type: pserv
+          name: precision-postgres
+          envVarKey: POSTGRES_USER
+      - key: SPRING_DATASOURCE_PASSWORD
+        fromService:
+          type: pserv
+          name: precision-postgres
+          envVarKey: POSTGRES_PASSWORD
+      - key: EUREKA_CLIENT_SERVICEURL_DEFAULTZONE
+        value: http://precision-eureka-server:8761/eureka/
+
+  # ----------------------------------------------------------------------------
+  # 7. Spring Cloud API Gateway (Private Service or Web Service)
+  # ----------------------------------------------------------------------------
+  - type: pserv
+    name: precision-api-gateway
+    runtime: docker
+    dockerfilePath: ./Backend/Backend/API-GATEWAY/Dockerfile
+    dockerContext: ./Backend/Backend/API-GATEWAY
+    plan: starter
+    region: oregon
+    envVars:
+      - key: EUREKA_CLIENT_SERVICEURL_DEFAULTZONE
+        value: http://precision-eureka-server:8761/eureka/
+      - key: JWT_SECRET
+        value: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+
+  # ----------------------------------------------------------------------------
+  # 8. React Frontend & Reverse Proxy (Public Web Service)
+  # ----------------------------------------------------------------------------
+  - type: web
+    name: precision-frontend
+    runtime: docker
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    plan: starter
+    region: oregon
+    envVars:
+      - key: API_GATEWAY_HOST
+        value: precision-api-gateway

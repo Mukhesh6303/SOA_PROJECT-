@@ -16,6 +16,9 @@
 .project
 .settings/
 .metadata/
+**/.metadata/
+**/target/
+**/.mvn/wrapper/maven-wrapper.jar
 
 # OS files
 .DS_Store

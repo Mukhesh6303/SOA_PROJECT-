@@ -22,8 +22,11 @@ RUN rm -rf ./*
 # Copy built artifacts from build stage
 COPY --from=build /app/dist .
 
-# Copy custom Nginx configuration
+# Copy custom Nginx configuration and template
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY nginx.conf.template /etc/nginx/templates/default.conf.template
+
+ENV API_GATEWAY_HOST=api-gateway
 
 EXPOSE 80
 

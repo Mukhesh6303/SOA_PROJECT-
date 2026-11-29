@@ -1,0 +1,12 @@
+target/
+.mvn/
+mvnw
+mvnw.cmd
+.git
+.gitignore
+.metadata
+.settings
+.classpath
+.project
+HELP.md
+*.log
