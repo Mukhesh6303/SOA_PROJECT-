@@ -1,0 +1,243 @@
+services:
+  # ==========================================
+  # 1. PostgreSQL Database Service
+  # ==========================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: precision-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_secure_pass}
+      POSTGRES_DB: postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/01-init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
+    networks:
+      - precision-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # ==========================================
+  # 2. Eureka Service Discovery Server
+  # ==========================================
+  eureka-server:
+    build:
+      context: ./Backend/Backend/Eureka-Server
+      dockerfile: Dockerfile
+    image: precisionauto/eureka-server:latest
+    container_name: precision-eureka-server
+    restart: unless-stopped
+    ports:
+      - "${EUREKA_PORT:-8761}:8761"
+    networks:
+      - precision-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8761/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ==========================================
+  # 3. Authentication Microservice
+  # ==========================================
+  auth-service:
+    build:
+      context: ./Backend/Backend/auth-service
+      dockerfile: Dockerfile
+    image: precisionauto/auth-service:latest
+    container_name: precision-auth-service
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: ${AUTH_DB_URL:-jdbc:postgresql://postgres:5432/precisionauto_auth}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres_secure_pass}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${EUREKA_SERVER_URL:-http://eureka-server:8761/eureka/}
+      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@precisionauto.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@PrecisionAuto2026!}
+      ADMIN_NAME: ${ADMIN_NAME:-System Administrator}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    networks:
+      - precision-net
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 2004 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ==========================================
+  # 4. Booking Microservice
+  # ==========================================
+  book-service:
+    build:
+      context: ./Backend/Backend/book-service
+      dockerfile: Dockerfile
+    image: precisionauto/book-service:latest
+    container_name: precision-book-service
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: ${BOOKING_DB_URL:-jdbc:postgresql://postgres:5432/precisionauto_booking}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres_secure_pass}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${EUREKA_SERVER_URL:-http://eureka-server:8761/eureka/}
+      RECORD_SERVICE_URL: ${RECORD_SERVICE_URL:-http://record-service:2006/records}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    networks:
+      - precision-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:2005/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ==========================================
+  # 5. Record Microservice
+  # ==========================================
+  record-service:
+    build:
+      context: ./Backend/Backend/record-service
+      dockerfile: Dockerfile
+    image: precisionauto/record-service:latest
+    container_name: precision-record-service
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: ${RECORD_DB_URL:-jdbc:postgresql://postgres:5432/precisionauto_records}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres_secure_pass}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${EUREKA_SERVER_URL:-http://eureka-server:8761/eureka/}
+      BOOK_SERVICE_URL: ${BOOK_SERVICE_URL:-http://book-service:2005/bookings}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      book-service:
+        condition: service_healthy
+    networks:
+      - precision-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:2006/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ==========================================
+  # 6. Billing Microservice
+  # ==========================================
+  bill-service:
+    build:
+      context: ./Backend/Backend/bill-service
+      dockerfile: Dockerfile
+    image: precisionauto/bill-service:latest
+    container_name: precision-bill-service
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: ${BILLING_DB_URL:-jdbc:postgresql://postgres:5432/precisionauto_billing}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres_secure_pass}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${EUREKA_SERVER_URL:-http://eureka-server:8761/eureka/}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    networks:
+      - precision-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:2007/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ==========================================
+  # 7. Spring Cloud API Gateway
+  # ==========================================
+  api-gateway:
+    build:
+      context: ./Backend/Backend/API-GATEWAY
+      dockerfile: Dockerfile
+    image: precisionauto/api-gateway:latest
+    container_name: precision-api-gateway
+    restart: unless-stopped
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${EUREKA_SERVER_URL:-http://eureka-server:8761/eureka/}
+      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      book-service:
+        condition: service_healthy
+      record-service:
+        condition: service_healthy
+      bill-service:
+        condition: service_healthy
+    networks:
+      - precision-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ==========================================
+  # 8. React Frontend (Nginx Reverse Proxy)
+  # ==========================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+    image: precisionauto/frontend:latest
+    container_name: precision-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    networks:
+      - precision-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:80/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+# ==========================================
+# Persistent Volumes
+# ==========================================
+volumes:
+  postgres_data:
+    driver: local
+
+# ==========================================
+# Internal Network
+# ==========================================
+networks:
+  precision-net:
+    driver: bridge
